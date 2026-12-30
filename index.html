@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050809">
+<meta name="description" content="BLACKWOOD: ASYLUM LOCKDOWN — a first-person survival horror game. You are Officer Cole, alone inside an abandoned asylum with four missing case files.">
+<title>BLACKWOOD — Asylum Lockdown</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 56'%3E%3Cpath d='M24 2 L44 9 V29 C44 42 34 50 24 54 C14 50 4 42 4 29 V9 Z' fill='%23122427' stroke='%23e7b357' stroke-width='3'/%3E%3Cpath d='M24 15.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z' fill='%23e7b357'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/special-elite.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-mode="loading">
+
+<div id="game" aria-hidden="true">
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="scanlines"></div>
+  <div id="damageOverlay"></div>
+  <div id="lowOverlay"></div>
+</div>
+
+<!-- ============ IN-GAME HUD ============ -->
+<div id="hud">
+  <div class="hud-left">
+    <svg class="badge" viewBox="0 0 48 56" aria-hidden="true">
+      <path d="M24 2 L44 9 V29 C44 42 34 50 24 54 C14 50 4 42 4 29 V9 Z" fill="#122427" stroke="#e7b357" stroke-width="2"/>
+      <circle cx="24" cy="25" r="9.5" fill="none" stroke="#e7b357" stroke-width="1.4"/>
+      <path d="M24 15.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="#e7b357"/>
+      <text x="24" y="47" text-anchor="middle" font-size="7" font-family="Barlow Condensed, sans-serif" font-weight="700" fill="#e7b357" letter-spacing="1">4471</text>
+    </svg>
+    <div class="officer">
+      <div class="officer-name">Officer J. Cole</div>
+      <div class="officer-meta">B.C.P.D. · Badge 4471 · Ward C</div>
+      <div class="meter-row"><span>Vitals</span><span id="healthValue">100</span></div>
+      <div class="meter health"><div id="healthFill"></div></div>
+      <div class="meter-row slim"><span>Stamina</span><span id="staminaValue">100</span></div>
+      <div class="meter stamina"><div id="staminaFill"></div></div>
+    </div>
+  </div>
+
+  <div class="hud-objective">
+    <div class="eyebrow"><span class="dot"></span>Active objective</div>
+    <div id="objectiveText">Recover the four missing case files</div>
+    <div class="objective-meta">
+      <div id="pips" class="pips" aria-label="Case files recovered"><i></i><i></i><i></i><i></i></div>
+      <span id="fileCount">0 / 4 FILES</span>
+    </div>
+    <div id="compass" class="compass">
+      <div class="compass-dial"><span id="compassArrow">▲</span></div>
+      <span id="compassText">SEARCH THE WARD</span>
+    </div>
+  </div>
+
+  <div class="hud-map">
+    <div class="map-head"><span>Ward C · Floor plan</span><button id="btnPause" type="button" aria-label="Pause game" title="Pause">II</button></div>
+    <canvas id="minimap" width="352" height="288"></canvas>
+    <div class="map-legend"><span><i class="lg amber"></i>Evidence</span><span><i class="lg cyan"></i>Radio</span><span><i class="lg red"></i>Hostile</span></div>
+  </div>
+
+  <div class="hud-weapon">
+    <div class="eyebrow right">Patrol revolver · .38</div>
+    <div class="ammo-row"><span id="ammoCur">6</span><span class="ammo-slash">/</span><span id="ammoRes">18</span></div>
+    <div id="chambers" class="chambers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="reloadStatus" class="reload-status">R — RELOAD</div>
+  </div>
+
+  <div id="crosshair" class="crosshair" aria-hidden="true"><i class="ch t"></i><i class="ch r"></i><i class="ch b"></i><i class="ch l"></i><i class="ch dot"></i></div>
+  <div id="hitmarker" class="hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+  <div id="prompt" class="prompt"><kbd id="promptKey">E</kbd><span id="promptText">Interact</span></div>
+
+  <div id="extractBanner" class="extract-banner">
+    <div class="ex-label"><span class="dot red"></span>Extraction inbound — hold the intake</div>
+    <div class="ex-time"><span id="extractTime">00:30</span></div>
+    <div id="extractSub" class="ex-sub">Backup ETA 30 seconds · Keep them off you</div>
+  </div>
+
+  <div id="subtitle" class="subtitle">
+    <span id="subtitleSpeaker" class="sub-speaker">Dispatch</span>
+    <span id="subtitleText" class="sub-text"></span>
+  </div>
+</div>
+
+<!-- ============ TOUCH CONTROLS ============ -->
+<div id="touchControls">
+  <div id="lookZone" aria-label="Look around"></div>
+  <div id="joystick" aria-label="Movement joystick"><div id="joystickKnob"></div></div>
+  <button id="btnUse" class="tbtn use" type="button"><span>USE</span></button>
+  <button id="btnReload" class="tbtn small" type="button"><span>RELOAD</span></button>
+  <button id="btnLight" class="tbtn small" type="button"><span>LIGHT</span></button>
+  <button id="btnRun" class="tbtn small" type="button"><span>RUN</span></button>
+  <button id="btnFire" class="tbtn fire" type="button"><span>FIRE</span></button>
+</div>
+
+<!-- ============ LOADER ============ -->
+<div id="loader">
+  <div class="loader-inner">
+    <div class="loader-kicker">BLACKWOOD COUNTY POLICE · CASE 0447</div>
+    <div class="loader-title">BLACKWOOD</div>
+    <div class="loader-sub">ASYLUM LOCKDOWN</div>
+    <div class="loader-bar"><i></i></div>
+    <div class="loader-text">UNLOCKING THE WARD…</div>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="overlay">
+  <div class="overlay-inner menu-inner">
+    <header class="menu-top">
+      <div class="menu-brand">
+        <svg class="badge" viewBox="0 0 48 56" aria-hidden="true">
+          <path d="M24 2 L44 9 V29 C44 42 34 50 24 54 C14 50 4 42 4 29 V9 Z" fill="#0f1d20" stroke="#e7b357" stroke-width="2"/>
+          <path d="M24 15.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="#e7b357"/>
+        </svg>
+        <div><b>BLACKWOOD COUNTY POLICE</b><span>Night Shift Division · Case 0447</span></div>
+      </div>
+      <div class="menu-stamp"><span>UNSOLVED</span><b>11 · 04 · 2014</b></div>
+    </header>
+
+    <main class="menu-main">
+      <section class="title-wrap">
+        <div class="kicker">SOMETIMES THE DOORS LOCK FROM THE INSIDE</div>
+        <h1>BLACKWOOD<span>ASYLUM</span></h1>
+        <div class="title-rule"><i></i><span>LOCKDOWN</span></div>
+        <p class="tagline">Twelve years sealed. Four case files missing.<br>One officer inside.</p>
+        <div class="title-badges"><span>FIRST-PERSON SURVIVAL HORROR</span><span>SINGLE OFFICER · NO BACKUP</span></div>
+      </section>
+
+      <section class="briefing">
+        <div class="briefing-head"><span>Dispatch briefing</span><span>23:47</span></div>
+        <p>Blackwood State Asylum was condemned in 2014. Tonight, its silent alarm went off.</p>
+        <p>You are <strong>Officer J. Cole, Badge 4471</strong>. Search the abandoned ward, recover the <strong>four missing patient case files</strong>, then reach the intake radio and call for extraction.</p>
+        <div class="objectives-mini">
+          <div><b>01</b><span>Search all seven rooms</span></div>
+          <div><b>02</b><span>Recover four case files</span></div>
+          <div><b>03</b><span>Radio for backup &amp; survive</span></div>
+        </div>
+        <button id="btnStart" class="btn primary" type="button" aria-label="Start Game">
+          <span class="btn-copy"><span class="btn-main">BEGIN NIGHT SHIFT</span><span class="btn-sub">ENTER BLACKWOOD ASYLUM</span></span>
+          <span class="btn-arrow">→</span>
+        </button>
+        <div class="controls-hint desktop-hint">
+          <span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Aim</span><span><kbd>LMB</kbd> Fire</span><span><kbd>R</kbd> Reload</span><span><kbd>E</kbd> Interact</span><span><kbd>F</kbd> Light</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Esc</kbd> Pause</span>
+        </div>
+        <div class="controls-hint touch-hint">
+          <span><kbd>Left thumb</kbd> Move</span><span><kbd>Right thumb</kbd> Look</span><span><kbd>Buttons</kbd> Fire · Use · Reload · Light</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="menu-foot">
+      <span>Headphones recommended</span>
+      <span>Evidence Unit · Not for public release</span>
+      <span>v1.0 · Night Shift</span>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pause" class="overlay modal-overlay">
+  <div class="modal">
+    <div class="kicker">SHIFT SUSPENDED</div>
+    <h2>PAUSED</h2>
+    <p class="modal-lead">The ward is holding its breath.</p>
+    <div class="controls-grid desktop-hint">
+      <span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Aim</span><span><kbd>LMB</kbd> Fire</span><span><kbd>R</kbd> Reload</span>
+      <span><kbd>E</kbd> Interact</span><span><kbd>F</kbd> Flashlight</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Esc</kbd> Resume</span>
+    </div>
+    <div class="modal-actions">
+      <button id="btnResume" class="btn primary" type="button"><span class="btn-copy"><span class="btn-main">RESUME SHIFT</span><span class="btn-sub">Back into the dark</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnRestartPause" class="btn ghost" type="button">RESTART NIGHT</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DEATH ============ -->
+<div id="dead" class="overlay modal-overlay dead-overlay">
+  <div class="modal wide">
+    <div class="kicker red">OFFICER DOWN · BADGE 4471</div>
+    <h2>THE WARD<br>KEEPS YOU</h2>
+    <p class="modal-lead">Officer Cole never left Blackwood. Somewhere in the dark, a new file is being written.</p>
+    <div class="stat-row">
+      <div><span>Survived</span><b id="deadTime">00:00</b></div>
+      <div><span>Files found</span><b id="deadFiles">0 / 4</b></div>
+      <div><span>Hostiles dropped</span><b id="deadKills">0</b></div>
+    </div>
+    <div class="modal-actions">
+      <button id="btnRetry" class="btn primary" type="button"><span class="btn-copy"><span class="btn-main">TRY AGAIN</span><span class="btn-sub">Re-enter the asylum</span></span><span class="btn-arrow">→</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ WIN ============ -->
+<div id="won" class="overlay modal-overlay win-overlay">
+  <div class="modal wide">
+    <div class="kicker amber">EXTRACTION COMPLETE · CASE 0447</div>
+    <h2>BACKUP<br>HAS ARRIVED</h2>
+    <p class="modal-lead">The floodlights cut through the red. Sergeant Mills pulls you into the cruiser. Behind you, every window in Blackwood is lit.</p>
+    <div class="win-top">
+      <div class="rating"><span>PERFORMANCE</span><b id="winRating">A</b></div>
+      <div class="stat-grid">
+        <div><span>Incident time</span><b id="winTime">00:00</b></div>
+        <div><span>Case files</span><b>4 / 4</b></div>
+        <div><span>Hostiles neutralized</span><b id="winKills">0</b></div>
+        <div><span>Accuracy</span><b id="winAccuracy">0%</b></div>
+        <div><span>Shots fired</span><b id="winShots">0</b></div>
+        <div><span>Vitals remaining</span><b id="winHealth">0%</b></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button id="btnAgain" class="btn primary" type="button"><span class="btn-copy"><span class="btn-main">PLAY AGAIN</span><span class="btn-sub">Another night shift</span></span><span class="btn-arrow">→</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="rotateNotch" aria-hidden="true"></div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
