@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#241e19" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23241e19'/%3E%3Cpath d='M20 4L24 16 36 20 24 24 20 36 16 24 4 20 16 16Z' fill='%23e9bf79'/%3E%3C/svg%3E" />
+  <title>Dust & Relic — The Lost City</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="game-shell" aria-label="Dust and Relic game">
+    <canvas id="game" aria-label="Desert adventure platform game"></canvas>
+    <div class="vignette"></div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">✦</span><div><b>DUST <i>&</i> RELIC</b><small>THE LOST CITY</small></div></div>
+      <div class="chapter"><span>CHAPTER 01</span><b>THE SUNKEN TEMPLE</b></div>
+      <div class="top-actions"><button id="sound-toggle" aria-label="Toggle sound">♫ <span>SOUND</span></button><button id="pause-toggle" aria-label="Pause game">Ⅱ <span>PAUSE</span></button></div>
+    </header>
+    <section class="hud" id="hud" aria-live="polite">
+      <div class="health-block"><span class="hud-label">VITALS</span><div class="heart-row" id="hearts"></div></div>
+      <div class="ammo-block"><span class="hud-label">SIDEARM <em>•</em> .45</span><div><strong id="ammo">12</strong><small> / 48</small><span class="ammo-icon">▰</span></div></div>
+      <div class="objective"><span class="objective-dot"></span><div><span class="hud-label">OBJECTIVE</span><b id="objective-text">FIND THE TEMPLE ENTRANCE</b></div></div>
+    </section>
+    <div class="toast" id="toast"></div>
+    <div class="interaction" id="interaction"><kbd>E</kbd><span id="interaction-text">CLIMB</span></div>
+    <div class="crosshair" id="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div id="start-screen" class="screen visible">
+      <div class="screen-card title-card">
+        <div class="eyebrow"><span></span> A PULP ADVENTURE</div>
+        <h1>DUST <em>&</em><br>RELIC</h1>
+        <p class="subtitle">Somewhere beneath the sand, a city was waiting.</p>
+        <div class="title-rule"></div>
+        <p class="intro">Cross the forgotten canyon. Reach the temple.<br>Try not to let the welcoming committee stop you.</p>
+        <button id="play-button" class="primary-button">BEGIN EXPEDITION <span>→</span></button>
+        <div class="controls-hint"><span><kbd>A</kbd><kbd>D</kbd> MOVE</span><span><kbd>SPACE</kbd> JUMP / VAULT</span><span><kbd>MOUSE</kbd> AIM &nbsp; <kbd>CLICK</kbd> FIRE</span><span><kbd>E</kbd> GRAPPLE / LOOT</span><span><kbd>SHIFT</kbd> DODGE &nbsp; <kbd>R</kbd> RELOAD</span></div>
+      </div>
+      <div class="screen-note">AN ORIGINAL DESERT ACTION ADVENTURE</div>
+    </div>
+    <div id="pause-screen" class="screen"><div class="screen-card compact"><div class="eyebrow">TAKE A BREATH</div><h2>PAUSED</h2><p>The desert can wait.</p><button id="resume-button" class="primary-button">BACK TO IT <span>→</span></button></div></div>
+    <div id="end-screen" class="screen"><div class="screen-card compact"><div class="eyebrow" id="end-eyebrow">EXPEDITION COMPLETE</div><h2 id="end-title">THE CITY IS YOURS</h2><p id="end-copy">Every lost city has a story. This one has yours now.</p><button id="restart-button" class="primary-button">PLAY AGAIN <span>↻</span></button></div></div>
+    <footer class="bottom-hint"><span>WINDWARD CANYON</span><span class="progress-wrap"><i id="progress"></i></span><span id="distance">0 M</span></footer>
+    <div class="touch-controls" id="touch-controls"><div class="touch-move"><button data-key="left">◀</button><button data-key="right">▶</button></div><div class="touch-actions"><button data-key="jump">JUMP</button><button data-key="fire">FIRE</button></div></div>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
