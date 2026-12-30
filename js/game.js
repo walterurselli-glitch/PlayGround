@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld } from './world.js';
+import { PLACES, buildPlace } from './places.js';
 import { AudioEngine } from './audio.js';
 import * as T from './textures.js';
 
@@ -34,8 +35,40 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 75);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const world = buildWorld(scene);
-const { anchors } = world;
+// ---------- campaign locations ----------
+const ASYLUM_META = {
+  id: 'asylum', name: 'Blackwood State Asylum', short: 'BLACKWOOD ASYLUM', menuTitleSpan: 'ASYLUM',
+  mapLabel: 'Ward C · Floor plan', hudLocation: 'Ward C',
+  kicker: 'SOMETIMES THE DOORS LOCK FROM THE INSIDE',
+  blurb: 'Blackwood State Asylum was condemned in 2014. Tonight, its silent alarm went off.',
+  itemSingular: 'case file', itemPlural: 'case files', itemTag: 'FILES', markerLabel: 'CASE FILE',
+  radioLabel: 'intake radio', holdName: 'intake', extractionSeconds: 30,
+  enemyCount: 8, enemySpeed: 1.33,
+  intro: [
+    'Dispatch to Cole. Four case files are still inside Blackwood. Recover them, then call for extraction from the intake radio.',
+    'Watch the corridors, Cole. You are not alone in there.',
+  ],
+  outro: 'The floodlights cut through the red. Sergeant Mills pulls you into the cruiser. Behind you, every window in Blackwood is lit.',
+  tagline: 'Twelve years sealed. Four case files missing.<br>One officer inside.',
+  briefingHtml: '<p>Blackwood State Asylum was condemned in 2014. Tonight, its silent alarm went off.</p><p>You are <strong>Officer J. Cole, Badge 4471</strong>. Search the abandoned ward, recover the <strong>four missing patient case files</strong>, then reach the intake radio and call for extraction.</p>',
+  objectives: ['Search all seven rooms', 'Recover four case files', 'Radio for backup &amp; survive'],
+};
+const LEVELS = [ASYLUM_META, ...PLACES];
+const CLEAR_KEY = 'blackwood_night_shift_cleared_v1';
+function loadClearedSet() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CLEAR_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((id) => LEVELS.some((l) => l.id === id)) : []);
+  } catch (e) { return new Set(); }
+}
+function saveClearedSet() {
+  try { localStorage.setItem(CLEAR_KEY, JSON.stringify([...cleared])); } catch (e) { /* storage unavailable */ }
+}
+const cleared = loadClearedSet();
+let world = null;
+let anchors = null;
+let currentLevel = ASYLUM_META;
+let levelIndex = 0;
 
 const flashlight = new THREE.SpotLight(0xfff0d4, 9, 34, 0.5, 0.7, 1.35);
 flashlight.position.set(0.13, -0.12, 0.05);
@@ -88,11 +121,37 @@ const interactables = [];
 const pickupAnims = [];
 const fileItems = {};
 const supplyItems = [];
+const pickupGroups = [];
+const sharedPickupMats = new Set([folderMat, paperMat, stampMat, ammoBoxMat, ammoBrassMat, medBoxMat, medCrossMat]);
 let radioBeacon = null;
+let radioItemRef = null;
+
+function disposeObject(rootObj, keepMaterials = null, keepMaps = false) {
+  rootObj.traverse((o) => {
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      if (keepMaterials && keepMaterials.has(m)) continue;
+      if (!keepMaps && m.map && m.map.dispose) m.map.dispose();
+      if (m.dispose) m.dispose();
+    }
+  });
+}
+function clearPickups() {
+  for (const g of pickupGroups) { scene.remove(g); disposeObject(g, sharedPickupMats, true); }
+  pickupGroups.length = 0;
+  for (const k of Object.keys(fileItems)) delete fileItems[k];
+  supplyItems.length = 0;
+  interactables.length = 0;
+  pickupAnims.length = 0;
+  radioBeacon = null;
+  radioItemRef = null;
+}
 
 function buildPickups() {
+  clearPickups();
   anchors.files.forEach((f, idx) => {
-    const g = new THREE.Group(); g.position.copy(f.pos); g.rotation.y = -0.28 + idx * 0.23; scene.add(g);
+    const g = new THREE.Group(); g.position.copy(f.pos); g.rotation.y = -0.28 + idx * 0.23; scene.add(g); pickupGroups.push(g);
     const folder = lbox(0.35, 0.028, 0.26, folderMat, 0, 0.018, 0, g);
     const paper = lbox(0.31, 0.02, 0.22, paperMat, 0.008, 0.038, -0.005, g, { ry: 0.06 });
     lbox(0.085, 0.006, 0.045, stampMat, 0.07, 0.052, 0.035, g, { ry: 0.2 });
@@ -109,7 +168,7 @@ function buildPickups() {
   });
 
   for (const s of anchors.supplies) {
-    const g = new THREE.Group(); g.position.copy(s.pos); scene.add(g);
+    const g = new THREE.Group(); g.position.copy(s.pos); scene.add(g); pickupGroups.push(g);
     if (s.type === 'ammo') {
       lbox(0.3, 0.13, 0.2, ammoBoxMat, 0, 0.065, 0, g, { ry: 0.14 });
       lbox(0.305, 0.02, 0.205, new THREE.MeshStandardMaterial({ color: 0x2a3327, roughness: 0.7 }), 0, 0.13, 0, g, { ry: 0.14 });
@@ -133,17 +192,14 @@ function buildPickups() {
     }
   }
 
-  // radio beacon (activates once all 4 files are recovered)
-  const rg = new THREE.Group(); rg.position.copy(anchors.radio); rg.position.y += 0.04; scene.add(rg);
+  // radio beacon (activates once all 4 items are recovered)
+  const rg = new THREE.Group(); rg.position.copy(anchors.radio); rg.position.y += 0.04; scene.add(rg); pickupGroups.push(rg);
   const rmark = addFloatingMarker(rg, 0x64e6e0, 0x9ffcf4, { yGem: 0.62, beamH: 1.85, beamOp: 0.11, glowSize: 1.05, gemSize: 0.06, beamR: 0.11 });
   radioBeacon = { group: rg, ...rmark, visible: false };
   pickupAnims.push({ special: 'radio', ...rmark, color: 0x64e6e0, phase: 0 });
-  const radioItem = { type: 'radio', pos: anchors.radio.clone(), radius: 2.55, available() { return true; }, label() { return state.files >= 4 ? (state.extracting ? 'Radio — backup already en route' : 'Radio Dispatch for extraction') : 'Radio — 4 case files required'; } };
-  interactables.push(radioItem);
+  radioItemRef = { type: 'radio', pos: anchors.radio.clone(), radius: 2.55, available() { return true; }, label() { return state.files >= 4 ? (state.extracting ? 'Radio — backup already en route' : 'Radio Dispatch for extraction') : `Radio — 4 ${currentLevel.itemPlural} required`; } };
+  interactables.push(radioItemRef);
 }
-buildPickups();
-
-const radioItemRef = interactables.find((i) => i.type === 'radio');
 
 // ============================================================
 // FIRST-PERSON VIEWMODEL (revolver + hand + sleeve)
@@ -383,7 +439,6 @@ function buildNav() {
   }
   NAV.walk = w;
 }
-buildNav();
 const navFree = (i, j) => i >= 0 && j >= 0 && i < NAV.W && j < NAV.H && NAV.walk[j * NAV.W + i] === 1;
 function navCell(x, z) { return [clamp(Math.floor((x + 22) / NAV.CELL), 0, NAV.W - 1), clamp(Math.floor((z + 18) / NAV.CELL), 0, NAV.H - 1)]; }
 function navCenter(i, j) { return { x: -22 + (i + 0.5) * NAV.CELL, z: -18 + (j + 0.5) * NAV.CELL }; }
@@ -532,6 +587,19 @@ function poseEnemy(e, dt, dist) {
   e.eyeGlow.material.opacity = e.awake ? 0.24 + 0.06 * Math.sin(e.anim * 6) : 0.03;
 }
 
+function disposeEnemyModel(e) {
+  scene.remove(e.root);
+  for (const k of ['gownMat', 'skinMat', 'faceMat', 'eyeMat']) if (e[k] && e[k].dispose) e[k].dispose();
+  if (e.eyeGlow && e.eyeGlow.material && e.eyeGlow.material.dispose) e.eyeGlow.material.dispose();
+}
+function clearActors() {
+  for (const e of enemies) disposeEnemyModel(e);
+  enemies.length = 0;
+  for (const d of dying) disposeEnemyModel(d.e);
+  dying.length = 0;
+  for (const p of particles) scene.remove(p.m);
+  particles.length = 0;
+}
 function killEnemy(e, headshot) {
   const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
   if (e.dead) return; e.dead = true;
@@ -549,7 +617,7 @@ function updateDying(dt) {
     e.armL.rotation.x = -0.3 * ease; e.armR.rotation.x = -0.3 * ease;
     e.legL.rotation.x = 0.12 * ease; e.legR.rotation.x = -0.12 * ease;
     e.root.position.y = -Math.max(0, d.t - 1.35) * 1.4;
-    if (d.t > 2.15) { scene.remove(e.root); dying.splice(i, 1); }
+    if (d.t > 2.15) { disposeEnemyModel(e); dying.splice(i, 1); }
   }
 }
 
@@ -704,6 +772,136 @@ function fmtTime(s) {
   s = Math.max(0, Math.floor(s));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
+const capFirst = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const levelNo = (i = levelIndex) => String(i + 1).padStart(2, '0');
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const holdLabel = () => (currentLevel.holdName || 'position');
+const holdUpper = () => holdLabel().toUpperCase();
+const radioUpper = () => (currentLevel.radioLabel || 'radio').toUpperCase();
+
+// ============================================================
+// CAMPAIGN MENU / LOCATION LOADING
+// ============================================================
+const MENU_TITLES = {
+  asylum: 'ASYLUM', cathedral: "ST. ALDRIC'S", hotel: 'EXCELSIOR', motel: 'ROUTE 9',
+  lighthouse: 'HARROW POINT', camp: 'CAMP WREN', polaris: 'POLARIS 7',
+  theatre: 'ORPHEUS', mill: 'BLACKPINE', mine: 'HOLLOW CREEK', ship: 'MERIDIAN',
+};
+function applyMenuUI() {
+  const lv = currentLevel;
+  const isAsylum = lv.id === 'asylum';
+  $('menuKicker').textContent = lv.kicker || '';
+  $('menuTitle').innerHTML = 'BLACKWOOD<span>' + escapeHtml(lv.menuTitleSpan || MENU_TITLES[lv.id] || lv.short) + '</span>';
+  $('menuRule').textContent = isAsylum ? 'LOCKDOWN' : 'NIGHT ' + levelNo() + ' · ' + lv.itemTag;
+  $('menuTagline').innerHTML = lv.tagline || ('Four ' + escapeHtml(lv.itemPlural) + ' missing.<br>One officer inside.');
+  $('menuBlurb').innerHTML = lv.briefingHtml || (
+    '<p>' + escapeHtml(lv.blurb) + '</p>' +
+    '<p>You are <strong>Officer J. Cole, Badge 4471</strong>. Recover the <strong>four missing ' +
+    escapeHtml(lv.itemPlural) + '</strong>, then reach the ' + escapeHtml(lv.radioLabel) + ' and call for extraction.</p>'
+  );
+  const objectives = lv.objectives || [
+    'Search every room',
+    'Recover four ' + escapeHtml(lv.itemPlural),
+    'Radio for backup &amp; survive',
+  ];
+  $('menuObjectives').innerHTML = objectives.map((text, i) =>
+    '<div><b>' + String(i + 1).padStart(2, '0') + '</b><span>' + text + '</span></div>'
+  ).join('');
+  $('briefingTime').textContent = isAsylum ? 'CASE 0447 · 23:47' : 'CASE 0447 · NIGHT ' + levelNo();
+  $('btnStartSub').textContent = 'ENTER ' + lv.short;
+}
+function applyLevelUI() {
+  const lv = currentLevel;
+  $('officerMeta').textContent = 'B.C.P.D. · Badge 4471 · ' + (lv.hudLocation || lv.short);
+  $('mapTitle').textContent = lv.mapLabel || lv.name;
+  $('extractLabel').textContent = 'Extraction inbound — hold the ' + holdLabel();
+}
+function updateMenuProgress() {
+  const el = $('menuProgress');
+  if (el) el.textContent = cleared.size + ' / ' + LEVELS.length + ' CLEARED';
+}
+function renderLocationStrip() {
+  const strip = $('locationStrip');
+  if (!strip) return;
+  strip.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button');
+    const selected = i === levelIndex;
+    b.type = 'button';
+    b.className = 'loc-card' + (selected ? ' selected' : '');
+    b.dataset.index = String(i);
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', selected ? 'true' : 'false');
+    b.title = lv.name;
+    b.innerHTML =
+      '<span class="loc-top"><span class="loc-num">' + String(i + 1).padStart(2, '0') + '</span>' +
+      (cleared.has(lv.id) ? '<span class="loc-check">CLEAR</span>' : '') + '</span>' +
+      '<span class="loc-name">' + escapeHtml(lv.short) + '</span>' +
+      '<span class="loc-tag">' + escapeHtml(lv.itemTag) + '</span>';
+    strip.appendChild(b);
+  });
+  const card = strip.children[levelIndex];
+  if (card && strip.clientWidth > 0) {
+    const left = card.offsetLeft, right = left + card.offsetWidth;
+    if (left < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - 4);
+    else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth + 4;
+  }
+}
+function disposeWorld(w) {
+  if (!w) return;
+  clearActors();
+  clearPickups();
+  scene.remove(w.root);
+  if (w.hemi) scene.remove(w.hemi);
+  disposeObject(w.root);
+}
+function loadLevel(index, opts = {}) {
+  const idx = clamp(index | 0, 0, LEVELS.length - 1);
+  const changed = !world || idx !== levelIndex;
+  levelIndex = idx;
+  currentLevel = LEVELS[levelIndex];
+  if (changed) {
+    if (world) disposeWorld(world);
+    world = null; anchors = null;
+    if (currentLevel.id === 'asylum') {
+      world = buildWorld(scene);
+      scene.background = new THREE.Color(0x030506);
+      scene.fog = new THREE.FogExp2(0x060b0d, 0.026);
+    } else {
+      world = buildPlace(scene, currentLevel);
+    }
+    anchors = world.anchors;
+    buildNav();
+    buildPickups();
+    buildMapBase();
+  }
+  applyMenuUI();
+  applyLevelUI();
+  renderLocationStrip();
+  updateMenuProgress();
+  if (opts.reset !== false) resetGame();
+}
+function selectLevel(index) {
+  if (state.mode !== 'menu') return;
+  if (index === levelIndex && world) return;
+  loadLevel(index);
+}
+function returnToMenu() {
+  document.body.classList.remove('extracting');
+  if (document.pointerLockElement) document.exitPointerLock();
+  hidePrompt(); clearKeys(); clearSubs();
+  audio.setDucked(false);
+  setMode('menu');
+  resetGame();
+  applyMenuUI(); applyLevelUI(); renderLocationStrip(); updateMenuProgress();
+  updateHUD(); updateCompass(); drawMinimap(0);
+}
+function startLevel(index) {
+  loadLevel(index, { reset: false });
+  startGame();
+}
 
 // ============================================================
 // HUD / COMPASS / MINIMAP
@@ -727,12 +925,12 @@ function updateHUD() {
   rs.textContent = txt; rs.className = cls;
   const pips = $('pips').children;
   for (let i = 0; i < pips.length; i++) pips[i].classList.toggle('on', i < state.files);
-  $('fileCount').textContent = state.files + ' / 4 FILES';
+  $('fileCount').textContent = state.files + ' / 4 ' + currentLevel.itemTag;
   let obj;
-  if (state.extracting) obj = 'Hold the intake — extraction inbound';
-  else if (state.files >= 4) obj = 'Reach the intake radio & call for extraction';
-  else if (state.files === 0) obj = 'Recover the four missing case files';
-  else obj = 'Recover the missing case files — ' + state.files + ' of 4';
+  if (state.extracting) obj = 'Hold the ' + holdLabel() + ' — extraction inbound';
+  else if (state.files >= 4) obj = 'Reach the ' + currentLevel.radioLabel + ' & call for extraction';
+  else if (state.files === 0) obj = 'Recover the four missing ' + currentLevel.itemPlural;
+  else obj = 'Recover the missing ' + currentLevel.itemPlural + ' — ' + state.files + ' of 4';
   $('objectiveText').textContent = obj;
   const secs = Math.max(0, Math.ceil(state.extractT));
   $('extractTime').textContent = fmtTime(secs);
@@ -741,8 +939,8 @@ function updateHUD() {
 }
 
 function updateCompass() {
-  let tx = anchors.radio.x, tz = anchors.radio.z, label = 'INTAKE RADIO';
-  if (state.extracting) label = 'HOLD THE INTAKE';
+  let tx = anchors.radio.x, tz = anchors.radio.z, label = radioUpper();
+  if (state.extracting) label = 'HOLD THE ' + holdUpper();
   else if (state.files < 4) {
     let best = null, bd = 1e9;
     for (const f of anchors.files) {
@@ -751,7 +949,7 @@ function updateCompass() {
       const d = Math.hypot(f.pos.x - player.x, f.pos.z - player.z);
       if (d < bd) { bd = d; best = f; }
     }
-    if (best) { tx = best.pos.x; tz = best.pos.z; label = 'CASE FILE · ' + best.room; }
+    if (best) { tx = best.pos.x; tz = best.pos.z; label = currentLevel.markerLabel + ' · ' + best.room; }
   }
   const dx = tx - player.x, dz = tz - player.z, dist = Math.hypot(dx, dz);
   const yawT = Math.atan2(-dx, -dz);
@@ -759,7 +957,7 @@ function updateCompass() {
   d = Math.atan2(Math.sin(d), Math.cos(d));
   $('compassArrow').style.transform = 'rotate(' + (-d * 180 / Math.PI).toFixed(1) + 'deg)';
   let text;
-  if (state.extracting) text = 'HOLD THE INTAKE';
+  if (state.extracting) text = 'HOLD THE ' + holdUpper();
   else if (state.files >= 4 && dist < 2.7) text = 'RADIO IN RANGE · CALL DISPATCH';
   else text = label + ' · ' + Math.round(dist) + 'm';
   $('compassText').textContent = text;
@@ -894,9 +1092,9 @@ function collectFile(it) {
   const left = 4 - state.files;
   if (left <= 0) {
     wakeNear(player.x, player.z, 16);
-    say('All four files secured. Get to the intake radio and call for extraction.', 4.2, 'DISPATCH');
+    say('All four ' + currentLevel.itemPlural + ' secured. Get to the ' + currentLevel.radioLabel + ' and call for extraction.', 4.2, 'DISPATCH');
   } else {
-    say(left + ' case file' + (left === 1 ? '' : 's') + ' still missing.', 2.8, 'DISPATCH');
+    say(left + ' ' + currentLevel.itemSingular + (left === 1 ? '' : 's') + ' still missing.', 2.8, 'DISPATCH');
   }
   updateHUD();
 }
@@ -924,10 +1122,10 @@ function interact() {
   if (it.type === 'file') collectFile(it);
   else if (it.type === 'ammo' || it.type === 'medkit') takeSupply(it);
   else if (it.type === 'radio') {
-    if (state.extracting) { say('Backup is already en route. Hold the intake!', 2.4, 'DISPATCH · RADIO', true); }
+    if (state.extracting) { say('Backup is already en route. Hold the ' + holdLabel() + '!', 2.4, 'DISPATCH · RADIO', true); }
     else if (state.files < 4) {
       audio.dryFire();
-      say('Dispatch needs all four case files first. ' + (4 - state.files) + ' still missing.', 3.2, 'FIELD NOTE', true);
+      say('Dispatch needs all four ' + currentLevel.itemPlural + ' first. ' + (4 - state.files) + ' still missing.', 3.2, 'FIELD NOTE', true);
     } else beginExtraction();
   }
 }
@@ -935,11 +1133,11 @@ function interact() {
 // ============================================================
 // EXTRACTION / WIN / DEATH
 // ============================================================
-const WAVE_TIMES = [0, 9, 17, 24];
+const WAVE_FRACTIONS = [0, 0.3, 0.57, 0.8];
 function spawnFinaleWave(idx) {
   const counts = [2, 1, 2, 2, 2];
   const want = counts[Math.min(idx, counts.length - 1)];
-  const pts = FINALE_SPAWNS.slice();
+  const pts = currentLevel.id === 'asylum' ? FINALE_SPAWNS.slice() : [];
   for (const p of anchors.spawnPoints) if (Math.hypot(p.x - player.x, p.z - player.z) > 11) pts.push(p);
   for (let i = pts.length - 1; i > 0; i--) {
     const j = (Math.random() * (i + 1)) | 0;
@@ -957,27 +1155,38 @@ function spawnFinaleWave(idx) {
     spawned++;
   }
 }
+const HOLD_WORDS = { 30: 'thirty', 32: 'thirty-two', 34: 'thirty-four' };
 function beginExtraction() {
   if (state.extracting || state.files < 4) return;
-  state.extracting = true; state.extractT = 30; state.waveIdx = 1;
+  const secs = currentLevel.extractionSeconds || 30;
+  state.extracting = true; state.extractT = secs; state.extractTotal = secs; state.waveIdx = 1;
   state.warn20 = state.warn10 = state.warn5 = false; state.alarmT = 4.5;
   document.body.classList.add('extracting');
   audio.radio(); wakeAllEnemies(); spawnFinaleWave(0);
-  say('Copy that, Cole. Backup is rolling — hold the intake for thirty seconds. Keep them off you.', 5.2, 'DISPATCH · RADIO', true);
+  const hold = currentLevel.holdName || 'position';
+  const secsWord = HOLD_WORDS[secs] || String(secs);
+  say('Copy that, Cole. Backup is rolling — hold the ' + hold + ' for ' + secsWord + ' seconds. Keep them off you.', 5.2, 'DISPATCH · RADIO', true);
   updateHUD();
 }
 function updateExtraction(dt) {
   if (!state.extracting) return;
   state.extractT -= dt;
-  const elapsed = 30 - state.extractT;
-  while (state.waveIdx < WAVE_TIMES.length && elapsed >= WAVE_TIMES[state.waveIdx]) {
+  const total = state.extractTotal || 30;
+  const elapsed = total - state.extractT;
+  while (state.waveIdx < WAVE_FRACTIONS.length && elapsed >= total * WAVE_FRACTIONS[state.waveIdx]) {
     spawnFinaleWave(state.waveIdx);
     state.waveIdx++;
   }
   const rem = state.extractT;
-  if (!state.warn20 && rem <= 20) { state.warn20 = true; audio.alarm(); say('Twenty seconds! They are coming through the east corridor.', 2.8, 'DISPATCH · RADIO', true); }
+  if (!state.warn20 && rem <= 20) {
+    state.warn20 = true; audio.alarm();
+    say(currentLevel.id === 'asylum' ? 'Twenty seconds! They are coming through the east corridor.' : 'Twenty seconds! They are closing in from every side.', 2.8, 'DISPATCH · RADIO', true);
+  }
   if (!state.warn10 && rem <= 10) { state.warn10 = true; audio.alarm(); say('Ten seconds! Hold that door, Cole!', 2.8, 'DISPATCH · RADIO', true); }
-  if (!state.warn5 && rem <= 5) { state.warn5 = true; audio.beep(true); say('Five seconds — lights on the north gate!', 2.6, 'DISPATCH · RADIO', true); }
+  if (!state.warn5 && rem <= 5) {
+    state.warn5 = true; audio.beep(true);
+    say(currentLevel.id === 'asylum' ? 'Five seconds — lights on the north gate!' : 'Five seconds — lights at the extraction point!', 2.6, 'DISPATCH · RADIO', true);
+  }
   if (rem <= 0) { win(); }
 }
 function win() {
@@ -987,12 +1196,26 @@ function win() {
   const acc = state.shots > 0 ? state.hits / state.shots : 0;
   let score = state.health * 0.35 + Math.min(30, acc * 45) + Math.max(0, 20 - state.elapsed / 20) + Math.min(15, state.kills * 1.2);
   const rating = score >= 78 ? 'S' : score >= 62 ? 'A' : score >= 45 ? 'B' : score >= 30 ? 'C' : 'D';
+  cleared.add(currentLevel.id); saveClearedSet(); renderLocationStrip(); updateMenuProgress();
+  const isAsylum = currentLevel.id === 'asylum';
+  $('winKicker').textContent = isAsylum ? 'EXTRACTION COMPLETE · CASE 0447' : 'EXTRACTION COMPLETE · NIGHT ' + levelNo();
+  $('winTitle').innerHTML = 'BACKUP<br>HAS ARRIVED';
+  $('winLead').textContent = currentLevel.outro || ASYLUM_META.outro;
+  $('winFileLabel').textContent = capFirst(currentLevel.itemPlural);
   $('winTime').textContent = fmtTime(state.elapsed);
   $('winKills').textContent = state.kills;
   $('winAccuracy').textContent = Math.round(acc * 100) + '%';
   $('winShots').textContent = state.shots;
   $('winHealth').textContent = Math.round(state.health) + '%';
   $('winRating').textContent = rating;
+  const next = LEVELS[levelIndex + 1];
+  if (next) {
+    $('btnNextMain').textContent = 'NEXT LOCATION';
+    $('btnNextSub').textContent = 'CONTINUE TO ' + next.short;
+  } else {
+    $('btnNextMain').textContent = 'ALL NIGHTS CLEARED';
+    $('btnNextSub').textContent = 'RETURN TO THE CASE BOARD';
+  }
   state.winT = 0;
   hidePrompt(); clearKeys();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1005,6 +1228,15 @@ function die() {
   if (state.mode !== 'playing') return;
   state.extracting = false;
   document.body.classList.remove('extracting');
+  const isAsylum = currentLevel.id === 'asylum';
+  $('deadKicker').textContent = 'OFFICER DOWN · BADGE 4471';
+  $('deadTitle').innerHTML = isAsylum ? 'THE WARD<br>KEEPS YOU' : 'THE NIGHT<br>KEEPS YOU';
+  $('deadLead').textContent = isAsylum
+    ? 'Officer Cole never left Blackwood. Somewhere in the dark, a new file is being written.'
+    : 'Officer Cole never left ' + currentLevel.name + '. Somewhere in the dark, the case keeps writing itself.';
+  $('deadFilesLabel').textContent = capFirst(currentLevel.itemPlural) + ' found';
+  $('btnRetryMain').textContent = 'TRY AGAIN';
+  $('btnRetrySub').textContent = 'RE-ENTER ' + currentLevel.short;
   $('deadTime').textContent = fmtTime(state.elapsed);
   $('deadFiles').textContent = state.files + ' / 4';
   $('deadKills').textContent = state.kills;
@@ -1031,14 +1263,33 @@ const INITIAL_ENEMIES = [
   { x: 18.7, z: 14.2, awake: false, speed: 1.34 },
 ];
 function spawnInitialEnemies() {
-  for (const p of INITIAL_ENEMIES) {
-    let x = p.x, z = p.z;
-    if (collides(x, z, 0.3)) {
-      const c = navCell(x, z), nc = nearestNavCell(c[0], c[1]);
-      if (nc) { const q = navCenter(nc[0], nc[1]); x = q.x; z = q.z; }
+  if (currentLevel.id === 'asylum') {
+    for (const p of INITIAL_ENEMIES) {
+      let x = p.x, z = p.z;
+      if (collides(x, z, 0.3)) {
+        const c = navCell(x, z), nc = nearestNavCell(c[0], c[1]);
+        if (nc) { const q = navCenter(nc[0], nc[1]); x = q.x; z = q.z; }
+      }
+      if (collides(x, z, 0.3)) continue;
+      spawnEnemyAt(x, z, { awake: p.awake, speed: p.speed });
     }
-    if (collides(x, z, 0.3)) continue;
-    spawnEnemyAt(x, z, { awake: p.awake, speed: p.speed });
+    return;
+  }
+  const baseSpeed = currentLevel.enemySpeed || 1.34;
+  const want = currentLevel.enemyCount || 8;
+  const pts = anchors.spawnPoints
+    .filter((p) => !collides(p.x, p.z, 0.34) && Math.hypot(p.x - player.x, p.z - player.z) > 5.5)
+    .map((p) => ({ x: p.x, z: p.z }));
+  for (let i = pts.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0; const t = pts[i]; pts[i] = pts[j]; pts[j] = t;
+  }
+  let spawned = 0;
+  for (const p of pts) {
+    if (spawned >= want) break;
+    if (enemies.some((e) => Math.hypot(e.x - p.x, e.z - p.z) < 1.1)) continue;
+    const far = Math.hypot(p.x - player.x, p.z - player.z) > 8.5;
+    spawnEnemyAt(p.x, p.z, { awake: spawned === 0 && far, speed: baseSpeed + ((spawned % 5) - 2) * 0.022, seed: spawned + 1 });
+    spawned++;
   }
 }
 
@@ -1237,13 +1488,15 @@ function requestLock() {
 }
 function startGame() {
   audio.init(); audio.setDucked(false);
-  resetGame();
+  if (!world) loadLevel(levelIndex, { reset: false });
+  audio.setDucked(false);
   setMode('playing');
+  resetGame();
   requestLock();
   updateHUD();
   clock.getDelta();
-  say('Dispatch to Cole. Four case files are still inside Blackwood. Recover them, then call for extraction from the intake radio.', 6.2, 'DISPATCH');
-  say('Watch the corridors, Cole. You are not alone in there.', 4.2, 'DISPATCH');
+  const intro = currentLevel.intro || ASYLUM_META.intro;
+  intro.forEach((line, i) => say(line, i === 0 ? 6.2 : 4.4, 'DISPATCH'));
 }
 function pauseGame() {
   if (state.mode !== 'playing') return;
@@ -1298,6 +1551,18 @@ function bindEvents() {
   $('btnRetry').addEventListener('click', startGame);
   $('btnAgain').addEventListener('click', startGame);
   $('btnPause').addEventListener('click', (e) => { e.stopPropagation(); pauseGame(); });
+  $('locationStrip').addEventListener('click', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('.loc-card') : null;
+    if (!card) return;
+    const idx = Number(card.dataset.index);
+    if (Number.isFinite(idx)) selectLevel(idx);
+  });
+  $('btnNext').addEventListener('click', () => {
+    if (levelIndex + 1 < LEVELS.length) startLevel(levelIndex + 1);
+    else returnToMenu();
+  });
+  $('btnDeadMenu').addEventListener('click', returnToMenu);
+  $('btnWinMenu').addEventListener('click', returnToMenu);
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 160));
@@ -1391,12 +1656,7 @@ function bindEvents() {
 // RESET / FRAME LOOP / BOOT
 // ============================================================
 function resetGame() {
-  for (const e of enemies) scene.remove(e.root);
-  enemies.length = 0;
-  for (const d of dying) scene.remove(d.e.root);
-  dying.length = 0;
-  for (const p of particles) scene.remove(p.m);
-  particles.length = 0;
+  clearActors();
 
   for (const it of interactables) {
     if (it.type === 'file') { it.collected = false; it.group.visible = true; }
@@ -1404,9 +1664,10 @@ function resetGame() {
   }
   if (radioBeacon) radioBeacon.group.visible = false;
 
+  const secs = currentLevel.extractionSeconds || 30;
   Object.assign(state, {
     files: 0, health: 100, stamina: 100, ammo: MAX_AMMO, reserve: 18, reloading: false, reloadT: 0, flashOn: true,
-    extracting: false, extractDone: false, extractT: 30, waveIdx: 0, elapsed: 0, shots: 0, hits: 0, kills: 0, target: null,
+    extracting: false, extractDone: false, extractT: secs, extractTotal: secs, waveIdx: 0, elapsed: 0, shots: 0, hits: 0, kills: 0, target: null,
     damageFlash: 0, heartbeatT: 0, ambientT: 7, alarmT: 0, warn20: false, warn10: false, warn5: false, deadT: 0, winT: 0,
     hudTimer: 0, mapTimer: 0, stepT: 0, introDone: false, introT: 0.65, fireCd: 0,
   });
@@ -1475,20 +1736,23 @@ function resize() {
 
 function boot() {
   if (params.get('nolock') === '1') state.lockUnsupported = true;
-  buildMapBase();
   bindEvents();
   resize();
-  resetGame();
+  loadLevel(0);
   setMode('menu');
   updateHUD(); updateCompass(); drawMinimap(0);
   clock.start();
   requestAnimationFrame(frame);
   if (params.get('debug') === '1') {
-    window.__game = {
-      state, player, enemies, interactables, fileItems, anchors, world, camera, renderer, gun, flashlight,
-      startGame, resetGame, interact, shoot, startReload, toggleFlash, collectFile, beginExtraction, win, die,
-      collides, findPath, spawnFinaleWave, updateHUD,
+    const dbg = {
+      state, player, enemies, interactables, fileItems, camera, renderer, gun, flashlight, LEVELS, cleared,
+      startGame, startLevel, selectLevel, loadLevel, returnToMenu, resetGame, interact, shoot, startReload,
+      toggleFlash, collectFile, takeSupply, beginExtraction, win, die, collides, findPath, spawnFinaleWave, updateHUD,
     };
+    Object.defineProperty(dbg, 'world', { get: () => world });
+    Object.defineProperty(dbg, 'anchors', { get: () => anchors });
+    Object.defineProperty(dbg, 'levelIndex', { get: () => levelIndex });
+    window.__game = dbg;
   }
 }
 boot();

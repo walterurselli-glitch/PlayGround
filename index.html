@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#050809">
-<meta name="description" content="BLACKWOOD: ASYLUM LOCKDOWN — a first-person survival horror game. You are Officer Cole, alone inside an abandoned asylum with four missing case files.">
-<title>BLACKWOOD — Asylum Lockdown</title>
+<meta name="description" content="BLACKWOOD: NIGHT SHIFT — a first-person survival horror game. You are Officer Cole, alone across eleven haunted locations with missing evidence to recover.">
+<title>BLACKWOOD — Night Shift Case Files</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 56'%3E%3Cpath d='M24 2 L44 9 V29 C44 42 34 50 24 54 C14 50 4 42 4 29 V9 Z' fill='%23122427' stroke='%23e7b357' stroke-width='3'/%3E%3Cpath d='M24 15.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z' fill='%23e7b357'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/special-elite.woff2" as="font" type="font/woff2" crossorigin>
@@ -33,7 +33,7 @@
     </svg>
     <div class="officer">
       <div class="officer-name">Officer J. Cole</div>
-      <div class="officer-meta">B.C.P.D. · Badge 4471 · Ward C</div>
+      <div id="officerMeta" class="officer-meta">B.C.P.D. · Badge 4471 · Ward C</div>
       <div class="meter-row"><span>Vitals</span><span id="healthValue">100</span></div>
       <div class="meter health"><div id="healthFill"></div></div>
       <div class="meter-row slim"><span>Stamina</span><span id="staminaValue">100</span></div>
@@ -45,7 +45,7 @@
     <div class="eyebrow"><span class="dot"></span>Active objective</div>
     <div id="objectiveText">Recover the four missing case files</div>
     <div class="objective-meta">
-      <div id="pips" class="pips" aria-label="Case files recovered"><i></i><i></i><i></i><i></i></div>
+      <div id="pips" class="pips" aria-label="Evidence recovered"><i></i><i></i><i></i><i></i></div>
       <span id="fileCount">0 / 4 FILES</span>
     </div>
     <div id="compass" class="compass">
@@ -55,7 +55,7 @@
   </div>
 
   <div class="hud-map">
-    <div class="map-head"><span>Ward C · Floor plan</span><button id="btnPause" type="button" aria-label="Pause game" title="Pause">II</button></div>
+    <div class="map-head"><span id="mapTitle">Ward C · Floor plan</span><button id="btnPause" type="button" aria-label="Pause game" title="Pause">II</button></div>
     <canvas id="minimap" width="352" height="288"></canvas>
     <div class="map-legend"><span><i class="lg amber"></i>Evidence</span><span><i class="lg cyan"></i>Radio</span><span><i class="lg red"></i>Hostile</span></div>
   </div>
@@ -73,7 +73,7 @@
   <div id="prompt" class="prompt"><kbd id="promptKey">E</kbd><span id="promptText">Interact</span></div>
 
   <div id="extractBanner" class="extract-banner">
-    <div class="ex-label"><span class="dot red"></span>Extraction inbound — hold the intake</div>
+    <div class="ex-label"><span class="dot red"></span><span id="extractLabel">Extraction inbound — hold your position</span></div>
     <div class="ex-time"><span id="extractTime">00:30</span></div>
     <div id="extractSub" class="ex-sub">Backup ETA 30 seconds · Keep them off you</div>
   </div>
@@ -100,9 +100,9 @@
   <div class="loader-inner">
     <div class="loader-kicker">BLACKWOOD COUNTY POLICE · CASE 0447</div>
     <div class="loader-title">BLACKWOOD</div>
-    <div class="loader-sub">ASYLUM LOCKDOWN</div>
+    <div class="loader-sub">NIGHT SHIFT CAMPAIGN</div>
     <div class="loader-bar"><i></i></div>
-    <div class="loader-text">UNLOCKING THE WARD…</div>
+    <div class="loader-text">UNLOCKING THE CASE FILES…</div>
   </div>
 </div>
 
@@ -122,24 +122,26 @@
 
     <main class="menu-main">
       <section class="title-wrap">
-        <div class="kicker">SOMETIMES THE DOORS LOCK FROM THE INSIDE</div>
-        <h1>BLACKWOOD<span>ASYLUM</span></h1>
-        <div class="title-rule"><i></i><span>LOCKDOWN</span></div>
-        <p class="tagline">Twelve years sealed. Four case files missing.<br>One officer inside.</p>
-        <div class="title-badges"><span>FIRST-PERSON SURVIVAL HORROR</span><span>SINGLE OFFICER · NO BACKUP</span></div>
+        <div id="menuKicker" class="kicker">SOMETIMES THE DOORS LOCK FROM THE INSIDE</div>
+        <h1 id="menuTitle">BLACKWOOD<span>ASYLUM</span></h1>
+        <div class="title-rule"><i></i><span id="menuRule">LOCKDOWN</span></div>
+        <p id="menuTagline" class="tagline">Twelve years sealed. Four case files missing.<br>One officer inside.</p>
+        <div class="title-badges"><span>FIRST-PERSON SURVIVAL HORROR</span><span>11 LOCATIONS · ONE OFFICER · NO BACKUP</span></div>
       </section>
 
       <section class="briefing">
-        <div class="briefing-head"><span>Dispatch briefing</span><span>23:47</span></div>
-        <p>Blackwood State Asylum was condemned in 2014. Tonight, its silent alarm went off.</p>
-        <p>You are <strong>Officer J. Cole, Badge 4471</strong>. Search the abandoned ward, recover the <strong>four missing patient case files</strong>, then reach the intake radio and call for extraction.</p>
-        <div class="objectives-mini">
+        <div class="briefing-head"><span>Dispatch briefing</span><span id="briefingTime">CASE 0447 · 23:47</span></div>
+        <div id="menuBlurb">
+          <p>Blackwood State Asylum was condemned in 2014. Tonight, its silent alarm went off.</p>
+          <p>You are <strong>Officer J. Cole, Badge 4471</strong>. Search the abandoned ward, recover the <strong>four missing patient case files</strong>, then reach the intake radio and call for extraction.</p>
+        </div>
+        <div id="menuObjectives" class="objectives-mini">
           <div><b>01</b><span>Search all seven rooms</span></div>
           <div><b>02</b><span>Recover four case files</span></div>
           <div><b>03</b><span>Radio for backup &amp; survive</span></div>
         </div>
         <button id="btnStart" class="btn primary" type="button" aria-label="Start Game">
-          <span class="btn-copy"><span class="btn-main">BEGIN NIGHT SHIFT</span><span class="btn-sub">ENTER BLACKWOOD ASYLUM</span></span>
+          <span class="btn-copy"><span id="btnStartMain" class="btn-main">BEGIN NIGHT SHIFT</span><span id="btnStartSub" class="btn-sub">ENTER BLACKWOOD ASYLUM</span></span>
           <span class="btn-arrow">→</span>
         </button>
         <div class="controls-hint desktop-hint">
@@ -151,10 +153,18 @@
       </section>
     </main>
 
+    <section class="location-dock" aria-label="Case locations">
+      <div class="location-head">
+        <div class="location-headline"><span class="location-kicker">Case locations</span><b id="menuProgress">0 / 11 CLEARED</b></div>
+        <span class="location-hint">SELECT A NIGHT · ALL LOCATIONS OPEN</span>
+      </div>
+      <div id="locationStrip" class="location-strip" role="listbox" aria-label="Select location"></div>
+    </section>
+
     <footer class="menu-foot">
       <span>Headphones recommended</span>
       <span>Evidence Unit · Not for public release</span>
-      <span>v1.0 · Night Shift</span>
+      <span>v1.1 · Night Shift Campaign</span>
     </footer>
   </div>
 </div>
@@ -179,16 +189,17 @@
 <!-- ============ DEATH ============ -->
 <div id="dead" class="overlay modal-overlay dead-overlay">
   <div class="modal wide">
-    <div class="kicker red">OFFICER DOWN · BADGE 4471</div>
-    <h2>THE WARD<br>KEEPS YOU</h2>
-    <p class="modal-lead">Officer Cole never left Blackwood. Somewhere in the dark, a new file is being written.</p>
+    <div id="deadKicker" class="kicker red">OFFICER DOWN · BADGE 4471</div>
+    <h2 id="deadTitle">THE NIGHT<br>KEEPS YOU</h2>
+    <p id="deadLead" class="modal-lead">Officer Cole never left Blackwood. Somewhere in the dark, a new file is being written.</p>
     <div class="stat-row">
       <div><span>Survived</span><b id="deadTime">00:00</b></div>
-      <div><span>Files found</span><b id="deadFiles">0 / 4</b></div>
+      <div><span id="deadFilesLabel">Files found</span><b id="deadFiles">0 / 4</b></div>
       <div><span>Hostiles dropped</span><b id="deadKills">0</b></div>
     </div>
     <div class="modal-actions">
-      <button id="btnRetry" class="btn primary" type="button"><span class="btn-copy"><span class="btn-main">TRY AGAIN</span><span class="btn-sub">Re-enter the asylum</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnRetry" class="btn primary" type="button"><span class="btn-copy"><span id="btnRetryMain" class="btn-main">TRY AGAIN</span><span id="btnRetrySub" class="btn-sub">Re-enter the location</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnDeadMenu" class="btn ghost" type="button">CHOOSE ANOTHER LOCATION</button>
     </div>
   </div>
 </div>
@@ -196,14 +207,14 @@
 <!-- ============ WIN ============ -->
 <div id="won" class="overlay modal-overlay win-overlay">
   <div class="modal wide">
-    <div class="kicker amber">EXTRACTION COMPLETE · CASE 0447</div>
-    <h2>BACKUP<br>HAS ARRIVED</h2>
-    <p class="modal-lead">The floodlights cut through the red. Sergeant Mills pulls you into the cruiser. Behind you, every window in Blackwood is lit.</p>
+    <div id="winKicker" class="kicker amber">EXTRACTION COMPLETE · CASE 0447</div>
+    <h2 id="winTitle">BACKUP<br>HAS ARRIVED</h2>
+    <p id="winLead" class="modal-lead">The floodlights cut through the red. Sergeant Mills pulls you into the cruiser. Behind you, every window in Blackwood is lit.</p>
     <div class="win-top">
       <div class="rating"><span>PERFORMANCE</span><b id="winRating">A</b></div>
       <div class="stat-grid">
         <div><span>Incident time</span><b id="winTime">00:00</b></div>
-        <div><span>Case files</span><b>4 / 4</b></div>
+        <div><span id="winFileLabel">Case files</span><b>4 / 4</b></div>
         <div><span>Hostiles neutralized</span><b id="winKills">0</b></div>
         <div><span>Accuracy</span><b id="winAccuracy">0%</b></div>
         <div><span>Shots fired</span><b id="winShots">0</b></div>
@@ -211,7 +222,9 @@
       </div>
     </div>
     <div class="modal-actions">
-      <button id="btnAgain" class="btn primary" type="button"><span class="btn-copy"><span class="btn-main">PLAY AGAIN</span><span class="btn-sub">Another night shift</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnNext" class="btn primary" type="button"><span class="btn-copy"><span id="btnNextMain" class="btn-main">NEXT LOCATION</span><span id="btnNextSub" class="btn-sub">Continue the case</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnAgain" class="btn ghost" type="button"><span class="btn-copy"><span class="btn-main">REPLAY LOCATION</span><span class="btn-sub">Another night shift</span></span><span class="btn-arrow">→</span></button>
+      <button id="btnWinMenu" class="btn ghost" type="button">CHOOSE ANOTHER LOCATION</button>
     </div>
   </div>
 </div>
