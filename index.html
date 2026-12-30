@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#090b0b" />
+  <title>WARD 13 — Night Shift</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="view" aria-label="First person asylum game"></canvas>
+    <div id="grain"></div><div id="vignette"></div>
+    <header id="hud" class="hidden">
+      <div class="hud-left"><div class="brand-mark">W<span>13</span></div><div><small>BLACKWATER ASYLUM</small><strong id="objective">FIND THE FUSE CELLS</strong></div></div>
+      <div class="hud-right"><div class="cam-status"><span class="rec-dot"></span> CAM <b id="cam-state">OFF</b></div><div class="battery"><span id="battery-fill"></span></div><span id="battery-label">100%</span></div>
+    </header>
+    <div id="crosshair" class="hidden"><i></i><i></i></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+    <div id="location" class="hidden">WEST WING <span>—</span> 02:17 AM</div>
+    <div id="hint" class="hidden"></div>
+    <div id="controls-hint" class="hidden"><span>WASD</span> MOVE <span>SHIFT</span> RUN <span>CTRL</span> CROUCH <span>SPACE</span> VAULT <span>F</span> CAMERA <span>E</span> INTERACT</div>
+    <section id="title-screen" class="screen">
+      <div class="title-noise"></div>
+      <div class="title-content">
+        <div class="eyebrow"><span></span> A FOUND FOOTAGE NIGHTMARE <span></span></div>
+        <h1>WARD <em>13</em></h1>
+        <div class="title-rule"><span></span> NIGHT SHIFT <span></span></div>
+        <p class="tagline">THE BUILDING ISN'T EMPTY.<br/><b>IT'S WAITING.</b></p>
+        <button id="start-button"><span>ENTER THE ASYLUM</span><b>↗</b></button>
+        <div class="title-footer"><span>BLACKWATER COUNTY • 1998</span><span>HEADPHONES RECOMMENDED</span></div>
+      </div>
+      <div class="title-side">PATIENT INTAKE // 07.11.98</div>
+    </section>
+    <section id="pause-screen" class="screen hidden"><div class="modal-card"><div class="eyebrow">BLACKWATER ASYLUM</div><h2>PAUSED</h2><p>The halls are listening.</p><button id="resume-button">RETURN TO THE WARD <b>↗</b></button><div class="modal-note">ESC TO RESUME</div></div></section>
+    <section id="end-screen" class="screen hidden"><div class="modal-card"><div id="end-eyebrow" class="eyebrow">CASE FILE CLOSED</div><h2 id="end-title">YOU ESCAPED</h2><p id="end-copy">The night doesn't end here.</p><button id="restart-button">PLAY AGAIN <b>↗</b></button></div></section>
+    <div id="mobile-controls" class="hidden"><div id="joystick"><div class="joy-knob"></div></div><div class="mobile-actions"><button data-action="run">RUN</button><button data-action="jump">JUMP</button><button data-action="camera">CAM</button><button data-action="interact">USE</button></div><div id="look-pad"></div></div>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
