@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#090b0d" />
+  <title>THE HOUSE THAT LISTENS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game"></div>
+  <div class="grain"></div>
+  <div id="vignette"></div>
+  <div id="hud" class="hidden">
+    <header class="topbar"><div class="brand"><i></i> NORTH WARD · 1998</div><div class="objective"><span>OBJECTIVE</span><strong id="objective">Find the cellar key</strong></div><div class="house-status"><span class="pulse"></span> POWER <b id="powerState">OFFLINE</b></div></header>
+    <div class="crosshair"><i></i><i></i></div>
+    <div class="left-hud"><div class="label">NERVE</div><div class="nerve-track"><i id="nerveFill"></i></div><div id="nerveText">STEADY</div></div>
+    <div class="bottom-hud"><div class="ammo"><span class="ammo-icon">✳</span><strong id="ammo">06</strong><small> / <b id="reserve">18</b></small><span class="ammo-label">SERVICE PISTOL</span></div><div class="inventory"><span>FOUND</span><div id="inventoryIcons"><i>○</i><i>○</i><i>○</i></div></div></div>
+    <div id="prompt" class="prompt"></div><div id="toast" class="toast"></div>
+    <div id="hitFlash"></div><div id="damageFlash"></div>
+    <div class="controls-hint">WASD MOVE <b>·</b> SHIFT RUN <b>·</b> SPACE VAULT <b>·</b> CTRL CROUCH <b>·</b> F INTERACT</div>
+    <div class="floor-tag">THE MARROW HOUSE <span>—</span> FLOOR 01</div>
+  </div>
+  <section id="title" class="overlay">
+    <div class="title-noise"></div>
+    <div class="title-content"><div class="eyebrow"><span></span> A FIRST-PERSON NIGHTMARE <span></span></div><h1>THE HOUSE<br><em>THAT LISTENS</em></h1><p class="subtitle">MARROW HOUSE · OCTOBER 31, 1998</p><div class="title-rule"></div><p class="story">The last dispatch came from inside the house.<br>Find the cellar key. Get out before it finds you.</p><button id="startButton"><span>ENTER THE HOUSE</span><b>→</b></button><div class="title-foot">HEADPHONES RECOMMENDED <span>·</span> YOU ARE NOT ALONE</div></div>
+    <div class="corner-mark">MH<br><span>NO. 07</span></div>
+  </section>
+  <section id="ending" class="overlay hidden"><div class="ending-card"><div class="eyebrow">NORTH WARD · CASE FILE CLOSED</div><h2 id="endingTitle">YOU MADE IT OUT</h2><p id="endingText"></p><button id="restartButton"><span>PLAY AGAIN</span><b>↻</b></button></div></section>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
