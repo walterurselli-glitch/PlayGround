@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Skyline Run</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#07111f;font-family:Inter,Arial,sans-serif;color:#fff;touch-action:none}
+canvas{display:block;width:100%;height:100%}.hud{position:absolute;inset:0;pointer-events:none}.top{position:absolute;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;align-items:flex-start}.brand{font-size:13px;font-weight:900;letter-spacing:3px;text-shadow:0 2px 12px #000}.brand b{color:#ffcf40}.stat{font:900 12px monospace;text-transform:uppercase;text-align:right}.stat strong{display:block;font-size:18px;color:#ffcf40}.vignette{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(0,0,0,.55);pointer-events:none}
+.prompt{position:absolute;left:50%;bottom:42px;transform:translateX(-50%);padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:99px;background:rgba(4,10,20,.72);font-size:11px;font-weight:800;letter-spacing:1px;opacity:.9}.prompt kbd{color:#ffcf40}.center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 40px));text-align:center;background:rgba(7,17,31,.88);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:28px 24px;box-shadow:0 24px 80px #0009;pointer-events:auto}.center h1{margin:0 0 8px;font-size:42px;line-height:.9;letter-spacing:-2px}.center h1 span{color:#ffcf40}.center p{margin:12px auto 20px;color:#cbd5e1;line-height:1.5;font-size:14px}.center button{border:0;border-radius:10px;background:#ffcf40;color:#14110a;font-weight:900;padding:14px 22px;cursor:pointer}.hidden{display:none}.controls{position:absolute;left:16px;right:16px;bottom:16px;display:none;justify-content:space-between;pointer-events:none}.pad{display:grid;grid-template-columns:54px 54px;grid-template-rows:54px 54px;gap:6px}.ctrl,.action{width:54px;height:54px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(7,17,31,.7);color:#fff;display:grid;place-items:center;font-size:20px;pointer-events:auto;user-select:none}.ctrl.up{grid-column:2;grid-row:1}.ctrl.left{grid-column:1;grid-row:2}.ctrl.right{grid-column:2;grid-row:2}.action{border-radius:50%;width:68px;height:68px;margin-top:46px;color:#ffcf40;font-weight:900;font-size:12px}.checkpoint{position:absolute;left:50%;top:23%;transform:translate(-50%,-50%);font:900 11px monospace;color:#fff;background:#07111fbb;padding:8px 10px;border-radius:99px;opacity:0;transition:.25s}.checkpoint.show{opacity:1}@media(pointer:coarse){.controls{display:flex}.prompt{bottom:105px}.top{top:10px}.brand{font-size:10px}}
+</style></head>
+<body>
+<canvas id="c"></canvas><div class="vignette"></div>
+<div class="hud"><div class="top"><div class="brand">SKYLINE <b>RUN</b></div><div class="stat">Checkpoint<strong id="score">0 / 5</strong></div></div><div class="checkpoint" id="checkpoint">CHECKPOINT</div><div class="prompt" id="prompt"><kbd>WASD</kbd> move &nbsp; <kbd>SPACE</kbd> jump</div>
+<div class="center" id="menu"><h1>SKYLINE<br><span>RUN</span></h1><p>Dash across the rooftops. Reach all five signal beacons before time runs out.</p><button id="start">START RUN</button></div>
+<div class="controls"><div class="pad"><div class="ctrl up" data-key="KeyW">▲</div><div class="ctrl left" data-key="KeyA">◀</div><div class="ctrl right" data-key="KeyD">▶</div></div><div class="action" id="jump">JUMP</div></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},player={x:-10,y:0,z:0,vx:0,vz:0,vy:0,ground:false,angle:0};let state='menu',time=75,check=0,last=0,shake=0;
+const platforms=[{x:-10,z:0,w:14,d:14,y:0},{x:5,z:-5,w:8,d:10,y:1},{x:15,z:-9,w:8,d:8,y:2},{x:23,z:-2,w:10,d:8,y:3},{x:31,z:-7,w:8,d:10,y:4},{x:38,z:-14,w:10,d:8,y:5},{x:48,z:-10,w:10,d:12,y:6}];
+const beacons=[{x:7,z:-5},{x:15,z:-9},{x:23,z:-2},{x:38,z:-14},{x:48,z:-10}];
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.prevent; jump()}});addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('[data-key]').forEach(el=>{const k=el.dataset.key;el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});el.addEventListener('pointerup',()=>keys[k]=false);el.addEventListener('pointercancel',()=>keys[k]=false)});document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+function jump(){if(state==='playing'&&player.ground){player.vy=8.8;player.ground=false}}
+function start(){player.x=-10;player.y=0;player.z=0;player.vx=player.vz=player.vy=0;check=0;time=75;state='playing';document.getElementById('menu').classList.add('hidden');document.getElementById('prompt').classList.remove('hidden');last=performance.now();}
+document.getElementById('start').onclick=start;
+function project(x,y,z){const camX=player.x-12,camY=14,camZ=18;const rx=x-camX,ry=y-camY,rz=z-camZ;const scale=430/Math.max(6,rz*1.0+28);return{x:W/2+rx*scale,y:H*.58-ry*scale,scale}}
+function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>{i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function box(p){const x=p.x,y=p.y,z=p.z,w=p.w,d=p.d,h=p.h||p.y; // h for platform ignored, y is top
+ const top=y, bottom=-12;const sw=w/2,sd=d/2;
+ const bl=project(x-sw,top,z-sd),br=project(x+sw,top,z-sd),tr=project(x+sw,top,z+sd),tl=project(x-sw,top,z+sd);
+ poly([bl,br,tr,tl],p.color||'#53677a','#8292a0');
+ const bb=project(x-sw,bottom,z-sd),bbr=project(x+sw,bottom,z-sd),btr=project(x+sw,bottom,z+sd),bbl=project(x-sw,bottom,z+sd);
+ poly([bl,bb,bbl,tl],p.side||'#26384a');poly([br,bbr,btr,tr],p.side2||'#1a2b3a');}
+function groundHeight(x,z){let best=-100;for(const p of platforms){if(x>=p.x-p.w/2&&x<=p.x+p.w/2&&z>=p.z-p.d/2&&z<=p.z+p.d/2)best=Math.max(best,p.y)}return best}
+function update(dt){if(state!=='playing')return;time-=dt;if(time<=0){state='dead';showMenu('TIME OUT','The route got away. Try a cleaner line.','TRY AGAIN')}let ax=0,az=0;if(keys.KeyW||keys.ArrowUp)az-=1;if(keys.KeyS||keys.ArrowDown)az+=1;if(keys.KeyA||keys.ArrowLeft)ax-=1;if(keys.KeyD||keys.ArrowRight)ax+=1;const l=Math.hypot(ax,az)||1;ax/=l;az/=l;player.vx=player.vx*.72+ax*8*dt;player.vz=player.vz*.72+az*8*dt;player.vy-=19*dt;player.x+=player.vx;player.z+=player.vz;player.y+=player.vy*dt;const gh=groundHeight(player.x,player.z);if(player.y<=gh){player.y=gh;player.vy=0;player.ground=true}else player.ground=false;if(player.y<-12||player.x>62||player.x<-22){player.x=-10;player.y=0;player.z=0;player.vx=player.vz=player.vy=0;shake=12}
+ for(let i=check;i<beacons.length;i++){const b=beacons[i];if(Math.hypot(player.x-b.x,player.z-b.z)<2.2){check=i+1;document.getElementById('score').textContent=check+' / 5';const cp=document.getElementById('checkpoint');cp.classList.add('show');setTimeout(()=>cp.classList.remove('show'),900);shake=8;if(check===5){state='won';showMenu('RUN COMPLETE','Five beacons cleared in '+Math.ceil(75-time)+' seconds. Rooftop legend.','RUN AGAIN')}}}}
+function showMenu(title,text,btn){const m=document.getElementById('menu');m.querySelector('h1').innerHTML=title.replace(' ','<br>');m.querySelector('p').textContent=text;m.querySelector('button').textContent=btn;m.classList.remove('hidden')}
+function draw(){ctx.clearRect(0,0,W,H);const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#0a1830');grad.addColorStop(.55,'#d66c4b');grad.addColorStop(1,'#182736');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ // sun
+ ctx.globalAlpha=.8;ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(W*.72,H*.22,42,0,7);ctx.fill();ctx.globalAlpha=1;
+ // far skyline
+ ctx.fillStyle='#101a27';for(let i=-5;i<35;i++){let bh=50+(i*37%90+90)%90,x=i*56-((player.x*.5)%56);ctx.fillRect(x,H*.58-bh,38,bh)}
+ // speed streaks
+ if(state==='playing'){ctx.strokeStyle='rgba(255,255,255,.12)';for(let i=0;i<18;i++){const y=(i*71+performance.now*.03)%H,x=(i*173)%W;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-(player.vx*12),y+(player.vz*6));ctx.stroke()}}
+ platforms.slice().sort((a,b)=>b.z-a.z).forEach(box);
+ // beacons
+ beacons.forEach((b,i)=>{if(i<check)return;const p=project(b.x,groundHeight(b.x,b.z)+1.2,b.z);ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.scale/260,p.scale/260);ctx.strokeStyle='#ffcf40';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,12);ctx.lineTo(0,-25);ctx.stroke();ctx.fillStyle='#fff7bd';ctx.beginPath();ctx.arc(0,-29,7,0,7);ctx.fill();ctx.strokeStyle='rgba(255,207,64,.35)';ctx.beginPath();ctx.arc(0,-29,18+Math.sin(performance.now*.006)*5,0,7);ctx.stroke();ctx.restore()});
+ // player
+ const pp=project(player.x,player.y+1.4,player.z);ctx.save();ctx.translate(pp.x+(shake? (Math.random-.5)*shake:0),pp.y);ctx.scale(pp.scale/260,pp.scale/260);ctx.rotate(Math.sin(performance.now*.015)*.04);ctx.fillStyle='#ffcf40';ctx.beginPath();ctx.moveTo(0,-34);ctx.lineTo(18,18);ctx.lineTo(-18,18);ctx.closePath();ctx.fill();ctx.fillStyle='#17202b';ctx.fillRect(-8,-18,16,36);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-25,9,0,7);ctx.fill();ctx.restore();shake*=.85;
+ document.querySelector('.top').style.opacity=state==='playing'?1:.55;
+}
+function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
